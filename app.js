@@ -6,6 +6,8 @@ import {
   HandLandmarker,
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 
+import { conductor, isPointing } from "./conductor.js";
+
 const MP_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
@@ -201,6 +203,7 @@ async function startCamera() {
     await loadLandmarker();
 
     state.running = true;
+    conductor.setCamera(true);
     state.lastVideoTime = -1;
     setStatus("Procurando a mão…");
     loop();
@@ -245,6 +248,7 @@ function stopStream() {
 
 function stopCamera() {
   state.running = false;
+  conductor.setCamera(false);
   cancelAnimationFrame(state.rafId);
   stopStream();
   btnCamera.textContent = "Iniciar câmera";
@@ -449,6 +453,7 @@ function detectBeat(vy, now) {
     if (now - state.lastBeatTime > 220) {
       state.beats.push(now);
       state.lastBeatTime = now;
+      conductor.onIctus(now);
     }
   }
   // só atualiza a referência quando o movimento é significativo
@@ -496,6 +501,9 @@ function drawHands(hands) {
       octx.fill();
     }
   }
+
+  // Guia do padrão de regência da peça escolhida (discreto, no canto)
+  conductor.drawOverlay(octx, r);
 
   // Rastro do gesto
   const trail = state.trail;
@@ -663,13 +671,17 @@ function loop() {
       const nx = displayX(tip.x);
       const ny = tip.y;
       active.add(sectionAt(nx, ny));
-      if (!primary) primary = { x: nx, y: ny, t: now };
+      if (!primary) {
+        primary = { x: nx, y: ny, t: now };
+        conductor.onHand({ x: nx, y: ny, t: now, pointing: isPointing(lms) });
+      }
     }
     setActiveSections(active);
     analyzeMotion(primary, now);
   } else {
     handBadge.hidden = true;
     handsInfo.textContent = "";
+    conductor.onNoHand();
     setStatus("Procurando a mão…");
     if (now - state.lastSeen > 500) setActiveSections(new Set());
     noHandFrame(now);
@@ -712,7 +724,14 @@ function ensureAudio() {
 }
 
 function updateAudio() {
-  if (!audio.ctx || !audio.enabled) return;
+  if (!audio.ctx) return;
+  if (conductor.active) {
+    // com uma peça escolhida, quem toca é o motor da peça; os tons dos quadrantes ficam mudos
+    const t0 = audio.ctx.currentTime;
+    for (const v of Object.values(audio.voices)) v.gain.gain.setTargetAtTime(0, t0, 0.05);
+    return;
+  }
+  if (!audio.enabled) return;
   const t = audio.ctx.currentTime;
   const level = 0.02 + 0.16 * state.smoothAmp; // volume segue a energia
   for (const [key, v] of Object.entries(audio.voices)) {
@@ -765,6 +784,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Inicialização
+conductor.setAmpSource(() => state.smoothAmp);
+conductor.init();
 updateLayout();
 drawChart();
 
@@ -776,4 +797,4 @@ if ("requestIdleCallback" in window) {
 }
 
 // Exposto apenas para testes automatizados.
-window.__regencia = { state, sectionAt, estimateBpm, audio };
+window.__regencia = { state, sectionAt, estimateBpm, audio, conductor };

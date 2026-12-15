@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d12" />
-  <meta name="description" content="Protótipo de sistema para ensino de regência: rastreia a mão pela câmera, acende os naipes da orquestra e mostra a amplitude do gesto." />
+  <meta name="description" content="Protótipo de sistema para ensino de regência: rastreia a mão pela câmera, toca o coral de Bach e o início da 5ª de Beethoven seguindo o seu gesto, com partitura na tela, guias de padrão de regência e palco animado." />
   <title>Protótipo de Regência</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%BC%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
@@ -18,13 +18,27 @@
     <div class="actions">
       <button id="btnCamera" class="btn btn-primary" type="button">Iniciar câmera</button>
       <button id="btnSwap" class="btn" type="button" disabled title="Alternar entre câmera frontal e traseira" aria-label="Alternar câmera">⇄ Câmera</button>
-      <label class="toggle" title="Cada naipe ativo toca um tom simples; o volume segue a energia do gesto">
+      <label class="toggle" title="Liga o som: na peça escolhida toca as vozes e os instrumentos; no modo livre, um tom por naipe">
         <input id="chkSound" type="checkbox" />
         <span class="toggle-track" aria-hidden="true"></span>
         <span>Som</span>
       </label>
     </div>
   </header>
+
+  <section class="piecebar" aria-label="Escolha da peça">
+    <label class="piece-pick">
+      <span>Peça</span>
+      <select id="pieceSelect" aria-label="Escolher a peça">
+        <option value="">Modo livre (quadrantes)</option>
+      </select>
+    </label>
+    <label class="toggle" title="Teste sem câmera: espaço = um tempo, C = sinal de entrada, 1 a 5 = dinâmica">
+      <input id="chkDemo" type="checkbox" />
+      <span class="toggle-track" aria-hidden="true"></span>
+      <span>Modo demonstração</span>
+    </label>
+  </section>
 
   <main class="layout">
     <section class="stage-wrap" aria-label="Imagem da câmera com os quadrantes dos naipes">
@@ -41,7 +55,7 @@
         <div id="placeholder" class="placeholder">
           <div class="placeholder-icon" aria-hidden="true">🎼</div>
           <p><strong>Toque em “Iniciar câmera”</strong> e posicione-se de frente para a câmera, com a mão visível.</p>
-          <p class="small">Mova a mão em um dos quatro quadrantes para ativar o naipe correspondente.</p>
+          <p class="small">No modo livre, mova a mão em um dos quatro quadrantes para ativar o naipe. Com uma peça escolhida, o padrão de regência aparece sobre a imagem.</p>
         </div>
 
         <div id="message" class="message" role="alert" hidden>
@@ -52,10 +66,71 @@
         <div id="status" class="status" aria-live="polite">Câmera desligada</div>
         <div id="handBadge" class="hand-badge" hidden>Mão detectada</div>
       </div>
+
+      <div id="demoBox" class="demo-box" hidden>
+        <div class="demo-row">
+          <button id="btnBeat" class="btn btn-primary btn-beat" type="button" disabled>Marcar tempo (espaço)</button>
+          <button id="btnCue" class="btn" type="button" disabled title="Simula o gesto de preparar a entrada do naipe (tecla C)">Sinal de entrada (C)</button>
+          <button id="btnAuto" class="btn" type="button" disabled>Regência automática (demo)</button>
+          <button id="btnReset" class="btn" type="button">Reiniciar</button>
+        </div>
+        <label class="demo-amp">
+          <span>Dinâmica no modo demonstração (teclas 1–5): <span class="muted">pequeno = p · grande = f</span></span>
+          <input id="demoAmp" type="range" min="0.05" max="0.95" step="0.01" value="0.45" disabled />
+        </label>
+      </div>
+      <p id="pieceHint" class="hint small muted"></p>
+
+      <section class="card piece-only stage-card">
+        <div class="card-head">
+          <h2 id="stageTitle">Orquestra (vista de cima)</h2>
+          <span class="muted small">brilho = volume</span>
+        </div>
+        <canvas id="stageCanvas" class="orch-canvas" aria-label="Palco animado: os naipes brilham conforme tocam"></canvas>
+      </section>
+
     </section>
 
     <aside class="panel">
-      <section class="card">
+      <section id="pieceCard" class="card piece-card" data-empty="1">
+        <div class="card-head">
+          <h2>Peça</h2>
+          <span id="playState" class="play-state small" data-state="idle" aria-live="polite"></span>
+        </div>
+        <div id="pieceTitle" class="piece-title">Modo livre (quadrantes)</div>
+        <p id="pieceMeta" class="small muted"></p>
+        <div class="metrics piece-metrics">
+          <div class="metric"><span class="metric-label">Andamento (semínima)</span><span id="tempoNow" class="metric-value">—</span></div>
+          <div class="metric"><span class="metric-label">Compasso</span><span id="barNow" class="metric-value">—</span></div>
+          <div class="metric"><span class="metric-label">Dinâmica tocada</span><span id="dynNow" class="metric-value">—</span></div>
+        </div>
+      </section>
+
+      <section class="card pattern-card piece-only">
+        <div class="card-head">
+          <h2 id="patternTitle">Padrão de regência</h2>
+          <span class="muted small">tempo atual</span>
+        </div>
+        <div class="pattern-row">
+          <canvas id="patternCanvas" class="pattern-canvas" aria-label="Diagrama do padrão de regência com o tempo atual destacado"></canvas>
+          <div class="beat-ind">
+            <div id="beatBig" class="beat-big" aria-live="polite">—</div>
+            <div id="beatDots" class="beat-dots"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card piece-only">
+        <div class="card-head"><h2>Entradas</h2></div>
+        <div id="entryNext" class="entry-next" data-active="0">—</div>
+        <ul id="entryList" class="entry-list"></ul>
+        <div class="lines-box" hidden>
+          <h3 class="small muted">Texto do coral</h3>
+          <ol id="linesList" class="lines-list"></ol>
+        </div>
+      </section>
+
+      <section class="card free-only">
         <div class="card-head">
           <h2>Naipe ativo</h2>
           <span id="handsInfo" class="muted small"></span>
@@ -88,14 +163,31 @@
       <section class="card info">
         <h2>Como usar</h2>
         <ol>
-          <li>Toque em <strong>Iniciar câmera</strong> e permita o acesso à câmera.</li>
-          <li>Pratique a regência diante da câmera. A tela está dividida nos quatro naipes: <strong>Cordas</strong>, <strong>Madeiras</strong>, <strong>Metais</strong> e <strong>Percussão</strong>.</li>
-          <li>O quadrante onde está a mão acende: aquele naipe está “ativo”.</li>
-          <li>O gráfico mostra a amplitude do movimento (gesto grande ou pequeno).</li>
+          <li>Escolha uma <strong>peça</strong> (coral de Bach ou abertura da 5ª de Beethoven) ou fique no modo livre.</li>
+          <li>Toque em <strong>Iniciar câmera</strong>, ou ligue o <strong>Modo demonstração</strong> para testar sem câmera: <kbd>espaço</kbd> = um tempo, <kbd>C</kbd> = sinal de entrada, <kbd>1</kbd>–<kbd>5</kbd> = dinâmica.</li>
+          <li>O <strong>primeiro ictus</strong> (mão que desce e sobe) começa a peça; cada ictus seguinte toca um tempo. O andamento segue o seu.</li>
+          <li>Gesto <strong>pequeno = piano</strong>, gesto <strong>grande = forte</strong>. Na <strong>fermata</strong> o som fica sustentado até um novo gesto (corte).</li>
+          <li>Antes de cada entrada o naipe pisca (“prepare a entrada”): faça um gesto de preparação para o lado dele (mão para cima ou apontando).</li>
         </ol>
+        <p class="small muted">O retorno é uma referência, não uma nota: cada regente tem o seu gesto.</p>
       </section>
     </aside>
   </main>
+
+  <section id="scoreCard" class="score-card" hidden>
+    <div class="score-head">
+      <h2>Partitura</h2>
+      <label class="score-mode">
+        <span>Exibir</span>
+        <select id="scoreMode" aria-label="Modo de exibição da partitura">
+          <option value="todas">Partitura reduzida completa</option>
+          <option value="foco">Destacar só a voz que entra</option>
+        </select>
+      </label>
+    </div>
+    <p class="small muted score-note">O cursor segue o seu andamento. As notas são as mesmas que tocam. Instrumentos transpositores (clarinetes, trompas) aparecem no som real.</p>
+    <div id="scoreHost" class="score-host" data-mode="todas" aria-label="Partitura com cursor de reprodução"></div>
+  </section>
 
   <footer class="footer">
     <p>Protótipo educacional · Funciona no navegador, sem enviar imagens para nenhum servidor.</p>

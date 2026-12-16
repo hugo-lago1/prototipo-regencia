@@ -139,6 +139,10 @@ class Conductor {
     this.ph = h;
   }
 
+  setLeftHanded(on) {
+    this.leftHanded = !!on;
+  }
+
   setCamera(on) {
     this.cameraOn = on;
   }
@@ -505,7 +509,7 @@ class Conductor {
     const piece = this.piece;
     const cur = p.state === "idle" ? 0 : patternBeatAt(piece, p.state === "hold" ? p.hold.f.at : p.beatIdx);
     const frac = p.state === "play" ? clamp((now - p.tBeat) / p.interval, 0, 1) : 0;
-    drawPattern(ctx, 0, 0, this.pw, this.ph, piece.pattern, cur, { frac });
+    drawPattern(ctx, 0, 0, this.pw, this.ph, piece.pattern, cur, { frac, mirror: !!this.leftHanded });
   }
 
   // Sobreposição na câmera: padrão esperado, discreto, no canto direito.
@@ -523,7 +527,7 @@ class Conductor {
     octx.fillStyle = "rgba(8,10,16,0.35)";
     octx.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
     octx.restore();
-    drawPattern(octx, x0, y0, w, h, piece.pattern, cur, { alpha: 0.9, frac });
+    drawPattern(octx, x0, y0, w, h, piece.pattern, cur, { alpha: 0.9, frac, mirror: !!this.leftHanded });
   }
 
   updateText(pos, next, prepare) {

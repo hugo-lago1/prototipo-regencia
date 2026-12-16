@@ -214,10 +214,11 @@ function bez(p0, c, p1, t) {
 }
 
 // Desenha o padrão em (x0,y0,w,h). cur = tempo atual (1..N) ou 0; frac = 0–1 progresso até o próximo tempo.
-export function drawPattern(ctx, x0, y0, w, h, n, cur, { alpha = 1, labels = true, frac = 0, accent = "#7c9cff" } = {}) {
+export function drawPattern(ctx, x0, y0, w, h, n, cur, { alpha = 1, labels = true, frac = 0, accent = "#7c9cff", mirror = false } = {}) {
   const pat = PATTERNS[n];
   if (!pat) return;
-  const P = (p) => ({ x: x0 + p.x * w, y: y0 + p.y * h });
+  // mirror = modo canhoto: espelha o desenho na horizontal (os traços laterais vão para o lado oposto)
+  const P = (p) => ({ x: x0 + (mirror ? 1 - p.x : p.x) * w, y: y0 + p.y * h });
   const pts = [pat.top, ...pat.beats, pat.top].map(P);
   ctx.save();
   ctx.globalAlpha = alpha;

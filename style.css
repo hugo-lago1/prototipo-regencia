@@ -569,3 +569,26 @@ body.piece-mode .quadrants { display: none; }
   .orch-canvas { height: 230px; }
 }
 
+
+/* ---------- Ajustes do gesto ---------- */
+.gesture-settings { margin-top: 12px; }
+.gs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
+.gs-item { display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; }
+.gs-item input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+.gs-ends { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+.gs-note { margin: 10px 0 0; }
+.gs-note:empty { display: none; }
+.edge-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(242, 184, 75, 0.92);
+  color: #1a1200;
+  font-weight: 700;
+  font-size: 0.85rem;
+  pointer-events: none;
+  z-index: 3;
+}

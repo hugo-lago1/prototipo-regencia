@@ -7,6 +7,7 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 
 import { conductor, isPointing } from "./conductor.js";
+import { BeatDetector, pickHands } from "./beat-detector.js";
 
 const MP_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODEL_URL =
@@ -82,7 +83,33 @@ const state = {
   beats: [], // instantes de "ictus" (mudança de direção vertical)
   lastVy: 0,
   lastBeatTime: 0,
+  // ajustes do gesto
+  sensitivity: 5,
+  toleranceMs: 300,
+  leftHanded: false,
+  zoomCaps: null, // capacidades de zoom da câmera atual (se o navegador oferecer)
 };
+
+// Detector de ictus (sensibilidade + tolerância a falhas)
+const detector = new BeatDetector({ sensitivity: 5, toleranceMs: 300 });
+
+// ---------- Preferências salvas ----------
+const PREFS_KEY = "ictus.prefs.v1";
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    if (typeof p.sensitivity === "number") state.sensitivity = clamp(p.sensitivity, 1, 10);
+    if (typeof p.toleranceMs === "number") state.toleranceMs = clamp(p.toleranceMs, 0, 600);
+    if (typeof p.leftHanded === "boolean") state.leftHanded = p.leftHanded;
+  } catch (_) {}
+  detector.setSensitivity(state.sensitivity);
+  detector.setTolerance(state.toleranceMs);
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ sensitivity: state.sensitivity, toleranceMs: state.toleranceMs, leftHanded: state.leftHanded }));
+  } catch (_) {}
+}
 
 const CHART_WINDOW_MS = 8000;
 const SIZE_WINDOW_MS = 900;
@@ -117,7 +144,7 @@ async function loadLandmarker() {
       const options = (delegate) => ({
         baseOptions: { modelAssetPath: MODEL_URL, delegate },
         runningMode: "VIDEO",
-        numHands: 1, // uma mão (evita detecções "fantasma" duplicadas)
+        numHands: 2, // até duas mãos: a do tempo e a das entradas/dinâmica
         minHandDetectionConfidence: 0.5,
         minHandPresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
@@ -177,14 +204,7 @@ async function startCamera() {
 
   try {
     stopStream();
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: state.facing,
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-      },
-    });
+    const stream = await openWidestCamera(state.facing);
     state.stream = stream;
     video.srcObject = stream;
     await video.play();
@@ -198,6 +218,7 @@ async function startCamera() {
 
     updateLayout();
     resetAnalysis();
+    await applyWidestZoom(stream);
 
     setStatus("Carregando modelo de rastreamento…");
     await loadLandmarker();
@@ -224,6 +245,63 @@ async function startCamera() {
     }
   } finally {
     btnCamera.disabled = false;
+  }
+}
+
+// Pede a câmera com a visão mais aberta possível: proporção 4:3 (os sensores de celular são 4:3;
+// pedir 16:9 costuma cortar a parte de cima e de baixo) e, se houver, o menor zoom.
+async function openWidestCamera(facing) {
+  const tries = [
+    { facingMode: facing, aspectRatio: { ideal: 4 / 3 }, width: { ideal: 1280 }, height: { ideal: 960 }, resizeMode: "none" },
+    { facingMode: facing, aspectRatio: { ideal: 4 / 3 }, width: { ideal: 1280 }, height: { ideal: 960 } },
+    { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } },
+    { facingMode: facing },
+  ];
+  let lastErr = null;
+  for (const video of tries) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video });
+    } catch (err) {
+      lastErr = err;
+      if (err && (err.name === "NotAllowedError" || err.name === "SecurityError" || err.name === "NotReadableError")) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function applyWidestZoom(stream) {
+  const item = $("zoomItem");
+  const note = $("zoomNote");
+  state.zoomCaps = null;
+  if (item) item.hidden = true;
+  const track = stream && stream.getVideoTracks()[0];
+  if (!track) return;
+  let caps = null;
+  try { caps = track.getCapabilities ? track.getCapabilities() : null; } catch (_) {}
+  const z = caps && caps.zoom;
+  const settings = (() => { try { return track.getSettings(); } catch (_) { return {}; } })();
+  const res = settings.width && settings.height ? settings.width + "×" + settings.height : "";
+  if (res) $("camInfo").textContent = res;
+  if (z && typeof z.min === "number" && typeof z.max === "number" && z.max > z.min) {
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: z.min }] });
+      state.zoomCaps = z;
+      const zr = $("zoomRange");
+      zr.min = String(z.min);
+      zr.max = String(z.max);
+      zr.step = String(z.step || 0.1);
+      zr.value = String(z.min);
+      $("zoomValue").textContent = z.min.toFixed(1) + "×";
+      if (item) item.hidden = false;
+      if (note) note.textContent = "Zoom ajustado para o mínimo (" + z.min + "×), a visão mais aberta que a câmera oferece.";
+      return;
+    } catch (err) {
+      console.warn("Não foi possível ajustar o zoom:", err);
+    }
+  }
+  if (note) {
+    note.textContent =
+      "Este navegador não permite controlar o zoom da câmera; foi pedida a proporção 4:3, que costuma mostrar mais área. Para ampliar a visão, afaste um pouco o celular ou apoie-o.";
   }
 }
 
@@ -255,6 +333,11 @@ function stopCamera() {
   btnSwap.disabled = true;
   placeholder.hidden = false;
   handBadge.hidden = true;
+  $("edgeHint").hidden = true;
+  $("zoomItem").hidden = true;
+  $("camInfo").textContent = "";
+  $("zoomNote").textContent = "";
+  state.zoomCaps = null;
   handsInfo.textContent = "";
   octx.clearRect(0, 0, overlay.width, overlay.height);
   setActiveSections(new Set());
@@ -320,8 +403,8 @@ function displayX(x) {
 }
 
 // ---------- Quadrantes ----------
-function sectionAt(nx, ny) {
-  const left = nx < 0.5;
+function sectionAt(nx, ny, mirror = false) {
+  const left = (mirror ? 1 - nx : nx) < 0.5;
   const top = ny < 0.5;
   if (top) return left ? "cordas" : "madeiras";
   return left ? "metais" : "percussao";
@@ -329,8 +412,11 @@ function sectionAt(nx, ny) {
 
 function setActiveSections(set) {
   state.activeSections = set;
+  // No modo canhoto os naipes trocam de lado: o destaque aparece no quadrante onde o naipe está desenhado.
+  const swap = { cordas: "madeiras", madeiras: "cordas", metais: "percussao", percussao: "metais" };
+  const shown = new Set([...set].map((k) => (state.leftHanded ? swap[k] : k)));
   for (const key of Object.keys(quadrantEls)) {
-    quadrantEls[key].classList.toggle("active", set.has(key));
+    quadrantEls[key].classList.toggle("active", shown.has(key));
   }
   if (set.size === 0) {
     activeSectionEl.dataset.section = "none";
@@ -351,6 +437,7 @@ function resetAnalysis() {
   state.beats = [];
   state.lastVy = 0;
   state.lastBeatTime = 0;
+  detector.reset();
   sizeLabel.textContent = "—";
   dynLabel.textContent = "—";
   bpmLabel.textContent = "—";
@@ -375,7 +462,6 @@ function analyzeMotion(point, now) {
       const dx = (b.x - a.x) * aspect;
       const dy = b.y - a.y;
       speed = Math.hypot(dx, dy) / dt;
-      detectBeat(dy / dt, now);
     }
   }
 
@@ -445,22 +531,6 @@ function updateLabels(hasHand) {
   bpmLabel.textContent = bpm ? `≈ ${bpm} BPM` : "—";
 }
 
-// Ictus: quando a mão para de descer e começa a subir (mudança de sinal da velocidade vertical).
-function detectBeat(vy, now) {
-  const prev = state.lastVy;
-  const threshold = 0.08; // ignora tremores pequenos
-  if (prev > threshold && vy < -threshold / 2) {
-    if (now - state.lastBeatTime > 220) {
-      state.beats.push(now);
-      state.lastBeatTime = now;
-      conductor.onIctus(now);
-    }
-  }
-  // só atualiza a referência quando o movimento é significativo
-  if (Math.abs(vy) > threshold / 2) state.lastVy = vy;
-  while (state.beats.length && now - state.beats[0] > 6000) state.beats.shift();
-}
-
 function estimateBpm(now) {
   const beats = state.beats.filter((t) => now - t <= 6000);
   if (beats.length < 3) return null;
@@ -476,11 +546,23 @@ function estimateBpm(now) {
 }
 
 // ---------- Desenho: pontos da mão ----------
-function drawHands(hands) {
+function drawHands(hands, others = []) {
   octx.clearRect(0, 0, overlay.width, overlay.height);
   const r = state.videoRect;
   const base = Math.max(2, Math.min(r.w, r.h) / 160);
 
+  // a outra mão (entradas/dinâmica) aparece em tom mais suave
+  for (const lms of others) {
+    const pts = lms.map((p) => toStage(displayX(p.x), p.y));
+    octx.lineWidth = base * 1.2;
+    octx.strokeStyle = "rgba(242, 184, 75, 0.7)";
+    octx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) {
+      octx.moveTo(pts[a].x, pts[a].y);
+      octx.lineTo(pts[b].x, pts[b].y);
+    }
+    octx.stroke();
+  }
   for (const lms of hands) {
     const pts = lms.map((p) => toStage(displayX(p.x), p.y));
 
@@ -646,12 +728,20 @@ function loop() {
     return;
   }
 
-  const hands = (result && result.landmarks) || [];
-  drawHands(hands);
+  const lmsList = (result && result.landmarks) || [];
+  const handed = (result && (result.handedness || result.handednesses)) || [];
+  const allHands = lmsList.map((lms, i) => ({
+    lms,
+    label: handed[i] && handed[i][0] ? handed[i][0].categoryName : null,
+  }));
+  const picked = pickHands(allHands, { leftHanded: state.leftHanded, facing: state.facing });
+  const hands = picked.beat ? [picked.beat.lms] : [];
+  drawHands(hands, picked.other ? [picked.other.lms] : []);
+  updateEdgeHint(picked.beat ? picked.beat.lms : null);
 
   if (hands.length > 0) {
     state.lastSeen = now;
-    const rawText = hands.length > 1 ? `${hands.length} mãos detectadas` : "Mão detectada";
+    const rawText = picked.other ? "Mão do tempo + outra mão" : state.leftHanded ? "Mão detectada (canhoto)" : "Mão detectada";
     // Em telas estreitas, o selo sobre o vídeo cobriria os rótulos dos naipes; mostra no painel.
     if (stage.clientWidth < 520) {
       handBadge.hidden = true;
@@ -670,19 +760,26 @@ function loop() {
       const tip = lms[8] || lms[0];
       const nx = displayX(tip.x);
       const ny = tip.y;
-      active.add(sectionAt(nx, ny));
+      active.add(sectionAt(nx, ny, state.leftHanded));
       if (!primary) {
         primary = { x: nx, y: ny, t: now };
-        conductor.onHand({ x: nx, y: ny, t: now, pointing: isPointing(lms) });
+        // Entradas: com duas mãos visíveis, valem os gestos da outra mão; com uma só, a própria mão do tempo.
+        const cueLms = picked.other ? picked.other.lms : lms;
+        const cueTip = cueLms[8] || cueLms[0];
+        conductor.onHand({ x: displayX(cueTip.x), y: cueTip.y, t: now, pointing: isPointing(cueLms) });
+        handleBeatEvents(detector.observe({ x: nx, y: ny, t: now, size: handSize(lms) }));
       }
     }
     setActiveSections(active);
     analyzeMotion(primary, now);
+    if (picked.other) analyzeOtherHand(picked.other.lms, now);
   } else {
     handBadge.hidden = true;
     handsInfo.textContent = "";
     conductor.onNoHand();
-    setStatus("Procurando a mão…");
+    handleBeatEvents(detector.noHand(now));
+    const keeping = detector.lostAt != null && now - detector.lostAt <= state.toleranceMs && detector.beats.length >= 3;
+    setStatus(keeping ? "Mão fora do quadro · mantendo o andamento" : "Procurando a mão…");
     if (now - state.lastSeen > 500) setActiveSections(new Set());
     noHandFrame(now);
   }
@@ -784,6 +881,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Inicialização
+setupControls();
 conductor.setAmpSource(() => state.smoothAmp);
 conductor.init();
 updateLayout();
@@ -797,4 +895,122 @@ if ("requestIdleCallback" in window) {
 }
 
 // Exposto apenas para testes automatizados.
-window.__regencia = { state, sectionAt, estimateBpm, audio, conductor };
+window.__regencia = { state, sectionAt, estimateBpm, audio, conductor, detector };
+
+// ---------- Ictus detectado / previsto ----------
+function handleBeatEvents(evs) {
+  for (const ev of evs) {
+    // tempo previsto durante uma fermata cortaria o som sustentado: ignora
+    if (ev.kind === "previsto" && conductor.player && conductor.player.state === "hold") continue;
+    state.beats.push(ev.t);
+    state.lastBeatTime = ev.t;
+    conductor.onIctus(ev.t);
+  }
+  while (state.beats.length && performance.now() - state.beats[0] > 6000) state.beats.shift();
+}
+
+// Tamanho da mão: distância pulso → base do dedo médio, em alturas de quadro.
+function handSize(lms) {
+  if (!lms || !lms[0] || !lms[9]) return 0;
+  const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
+  return Math.hypot((lms[9].x - lms[0].x) * aspect, lms[9].y - lms[0].y);
+}
+
+// Dinâmica pela outra mão, quando as duas estão visíveis.
+const otherTrail = [];
+function analyzeOtherHand(lms, now) {
+  const tip = lms[8] || lms[0];
+  otherTrail.push({ x: displayX(tip.x), y: tip.y, t: now });
+  while (otherTrail.length && now - otherTrail[0].t > SIZE_WINDOW_MS) otherTrail.shift();
+  if (otherTrail.length < 2) return;
+  const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, speed = 0;
+  for (const p of otherTrail) {
+    minX = Math.min(minX, p.x * aspect); maxX = Math.max(maxX, p.x * aspect);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  const a = otherTrail[otherTrail.length - 2], b = otherTrail[otherTrail.length - 1];
+  const dt = (b.t - a.t) / 1000;
+  if (dt > 0) speed = Math.hypot((b.x - a.x) * aspect, b.y - a.y) / dt;
+  const size = Math.hypot(maxX - minX, maxY - minY);
+  const amp = clamp(0.5 * clamp(speed / 2.2, 0, 1) + 0.5 * clamp(size / 0.6, 0, 1), 0, 1);
+  state.smoothAmp += (amp - state.smoothAmp) * 0.25;
+  state.smoothSize += (size - state.smoothSize) * 0.2;
+}
+
+function updateEdgeHint(lms) {
+  const el = $("edgeHint");
+  if (!lms) { el.hidden = true; return; }
+  let near = false;
+  let side = "";
+  for (const p of lms) {
+    const x = displayX(p.x);
+    if (x < 0.06 || x > 0.94) { near = true; side = "lateral"; }
+    if (p.y < 0.05 && !side) { near = true; side = "de cima"; }
+    if (p.y > 0.95 && !side) { near = true; side = "de baixo"; }
+    if (p.y < 0.05 || p.y > 0.95) near = true;
+  }
+  el.hidden = !near;
+  if (near) el.textContent = "Mão perto da borda" + (side ? " " + side : "");
+}
+
+// ---------- Controles de ajuste ----------
+function sensLabel(v) {
+  const n = v <= 3 ? "baixa" : v <= 7 ? "média" : "alta";
+  return v + " · " + n;
+}
+function setupControls() {
+  loadPrefs();
+  const sens = $("sensRange"), tol = $("tolRange"), left = $("chkLeft"), zoom = $("zoomRange");
+  sens.value = String(state.sensitivity);
+  tol.value = String(state.toleranceMs);
+  left.checked = state.leftHanded;
+  const refresh = () => {
+    $("sensValue").textContent = sensLabel(state.sensitivity);
+    $("tolValue").textContent = state.toleranceMs + " ms";
+  };
+  refresh();
+  applyLeftHanded();
+  sens.addEventListener("input", () => {
+    state.sensitivity = parseInt(sens.value, 10);
+    detector.setSensitivity(state.sensitivity);
+    refresh();
+    savePrefs();
+  });
+  tol.addEventListener("input", () => {
+    state.toleranceMs = parseInt(tol.value, 10);
+    detector.setTolerance(state.toleranceMs);
+    refresh();
+    savePrefs();
+  });
+  left.addEventListener("change", () => {
+    state.leftHanded = left.checked;
+    applyLeftHanded();
+    savePrefs();
+  });
+  zoom.addEventListener("input", async () => {
+    const track = state.stream && state.stream.getVideoTracks()[0];
+    if (!track || !state.zoomCaps) return;
+    const v = parseFloat(zoom.value);
+    $("zoomValue").textContent = v.toFixed(1) + "×";
+    try { await track.applyConstraints({ advanced: [{ zoom: v }] }); } catch (err) { console.warn("Zoom:", err); }
+  });
+  // depois de ajustar, tira o foco do controle para as teclas de demonstração continuarem funcionando
+  for (const r of [sens, tol, zoom]) r.addEventListener("change", () => r.blur());
+}
+
+function applyLeftHanded() {
+  document.body.classList.toggle("left-handed", state.leftHanded);
+  conductor.setLeftHanded(state.leftHanded);
+  // rótulos dos quadrantes espelhados esquerda ↔ direita
+  const map = state.leftHanded
+    ? { cordas: "madeiras", madeiras: "cordas", metais: "percussao", percussao: "metais" }
+    : { cordas: "cordas", madeiras: "madeiras", metais: "metais", percussao: "percussao" };
+  for (const [pos, sec] of Object.entries(map)) {
+    const el = quadrantEls[pos];
+    if (!el) continue;
+    el.querySelector(".q-label").textContent = SECTIONS[sec].name;
+    el.style.setProperty("--c", "var(--" + sec + ")");
+  }
+  setActiveSections(new Set());
+}

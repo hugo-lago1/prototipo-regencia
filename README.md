@@ -72,6 +72,7 @@ As notas foram **conferidas contra fontes independentes**, não digitadas de mem
 ```bash
 python3 -m http.server 8000     # abra http://localhost:8000
 node tests/scores.test.mjs      # confere os dados das peças (notas, fermatas, ABC)
+node tests/beat.test.mjs        # confere o detector de ictus (sensibilidade, falhas, modo canhoto)
 ```
 
 ## Tecnologias

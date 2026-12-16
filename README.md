@@ -1,4 +1,8 @@
-# Protótipo de Regência
+# Ictus
+
+<p align="center"><img src="assets/ictus-logo.png" alt="Logo provisório do Ictus" width="256" /></p>
+
+*Antes Protótipo de Regência. Logo provisório.*
 
 Protótipo de um sistema para o **ensino de regência**. Ele usa a câmera do celular ou do computador para rastrear a mão de quem rege. A tela é dividida em quatro quadrantes, um para cada naipe da orquestra (**Cordas**, **Madeiras**, **Metais** e **Percussão**). O quadrante onde está a mão acende, indicando que aquele naipe está "ativo". Um gráfico ao vivo mostra a **amplitude do movimento**, ou seja, se o gesto é grande ou pequeno.
 

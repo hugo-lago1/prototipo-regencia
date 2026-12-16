@@ -47,6 +47,18 @@ button { font: inherit; }
   border-bottom: 1px solid var(--line);
   background: var(--bg-2);
 }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-logo {
+  display: block;
+  height: 56px;
+  width: auto;
+  border-radius: 10px;
+  flex: none;
+}
 .brand h1 {
   margin: 0;
   font-size: 1.25rem;
@@ -381,6 +393,7 @@ button { font: inherit; }
     padding: 10px;
   }
   .topbar { padding: 8px 12px; }
+  .brand-logo { height: 44px; }
   .subtitle { display: none; }
   .stage { max-height: calc(100dvh - 90px); }
   .chart { height: 130px; }

@@ -355,7 +355,28 @@ async function swapCamera() {
 }
 
 // ---------- Layout: área real do vídeo (object-fit: contain) ----------
+// Encaixa a câmera na área disponível (.cam-area), mantendo a proporção do vídeo.
+// Só mexe no tamanho exibido; a detecção continua usando a área real do vídeo.
+function fitStage() {
+  const wrap = stage.parentElement;
+  if (!wrap) return;
+  const aw = wrap.clientWidth;
+  const ah = wrap.clientHeight;
+  if (aw < 2) return;
+  const vw = video.videoWidth || 4;
+  const vh = video.videoHeight || 3;
+  let w = aw;
+  let h = (w * vh) / vw;
+  if (ah >= 2 && h > ah) {
+    h = ah;
+    w = (h * vw) / vh;
+  }
+  stage.style.width = Math.floor(w) + "px";
+  stage.style.height = Math.floor(h) + "px";
+}
+
 function updateLayout() {
+  fitStage();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const sw = stage.clientWidth;
   const sh = stage.clientHeight;
@@ -867,6 +888,9 @@ if ("ResizeObserver" in window) {
     updateLayout();
     drawChart();
   }).observe(stage);
+  new ResizeObserver(() => {
+    updateLayout();
+  }).observe(stage.parentElement);
 }
 
 window.addEventListener("resize", () => {
@@ -880,8 +904,42 @@ document.addEventListener("visibilitychange", () => {
   else if (!document.hidden && audio.ctx && audio.enabled) audio.ctx.resume().catch(() => {});
 });
 
+// ---------- Painel de ajustes (gaveta) ----------
+// Fechado por padrão; o estado aberto/fechado fica salvo no navegador.
+const SETTINGS_KEY = "ictus.settings.open.v1";
+function setupSettingsPanel() {
+  const btn = $("btnSettings");
+  const closeBtn = $("btnSettingsClose");
+  const panel = $("settingsPanel");
+  const backdrop = $("settingsBackdrop");
+  if (!btn || !panel) return;
+  let open = false;
+  try { open = localStorage.getItem(SETTINGS_KEY) === "1"; } catch (_) {}
+  const apply = (on, { save = true, focus = false } = {}) => {
+    open = !!on;
+    panel.hidden = !open;
+    if (backdrop) backdrop.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    document.body.classList.toggle("settings-open", open);
+    if (save) { try { localStorage.setItem(SETTINGS_KEY, open ? "1" : "0"); } catch (_) {} }
+    if (focus) {
+      const target = open ? closeBtn : btn;
+      if (target) target.focus({ preventScroll: true });
+    }
+  };
+  apply(open, { save: false });
+  btn.addEventListener("click", () => apply(!open, { focus: !open }));
+  if (closeBtn) closeBtn.addEventListener("click", () => apply(false, { focus: true }));
+  if (backdrop) backdrop.addEventListener("click", () => apply(false));
+  // Esc fecha o painel (não interfere nos atalhos de demonstração: espaço, C, 1–5, R)
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && open) apply(false, { focus: true });
+  });
+}
+
 // Inicialização
 setupControls();
+setupSettingsPanel();
 conductor.setAmpSource(() => state.smoothAmp);
 conductor.init();
 updateLayout();

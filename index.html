@@ -19,38 +19,24 @@
       <p class="subtitle">Ensino de regência com rastreamento da mão pela câmera</p>
       </div>
     </div>
-    <div class="actions">
-      <button id="btnCamera" class="btn btn-primary" type="button">Iniciar câmera</button>
-      <button id="btnSwap" class="btn" type="button" disabled title="Alternar entre câmera frontal e traseira" aria-label="Alternar câmera">⇄ Câmera</button>
-      <label class="toggle" title="Modo canhoto: marca o tempo com a mão esquerda; o padrão de regência e os quadrantes ficam espelhados">
-        <input id="chkLeft" type="checkbox" />
-        <span class="toggle-track" aria-hidden="true"></span>
-        <span>Canhoto</span>
-      </label>
-      <label class="toggle" title="Liga o som: na peça escolhida toca as vozes e os instrumentos; no modo livre, um tom por naipe">
-        <input id="chkSound" type="checkbox" />
-        <span class="toggle-track" aria-hidden="true"></span>
-        <span>Som</span>
-      </label>
-    </div>
-  </header>
-
-  <section class="piecebar" aria-label="Escolha da peça">
     <label class="piece-pick">
-      <span>Peça</span>
+      <span class="piece-label">Peça</span>
       <select id="pieceSelect" aria-label="Escolher a peça">
         <option value="">Modo livre (quadrantes)</option>
       </select>
     </label>
-    <label class="toggle" title="Teste sem câmera: espaço = um tempo, C = sinal de entrada, 1 a 5 = dinâmica">
-      <input id="chkDemo" type="checkbox" />
-      <span class="toggle-track" aria-hidden="true"></span>
-      <span>Modo demonstração</span>
-    </label>
-  </section>
+    <div class="actions">
+      <button id="btnCamera" class="btn btn-primary" type="button">Iniciar câmera</button>
+      <button id="btnSettings" class="btn btn-settings" type="button" aria-expanded="false" aria-controls="settingsPanel" title="Abrir ou fechar os ajustes">
+        <span class="gear" aria-hidden="true">⚙</span><span class="settings-label">Ajustes</span>
+      </button>
+    </div>
+  </header>
 
   <main class="layout">
-    <section class="stage-wrap" aria-label="Imagem da câmera com os quadrantes dos naipes">
+    <!-- Câmera -->
+    <section class="pane pane-cam stage-wrap" aria-label="Imagem da câmera com os quadrantes dos naipes">
+      <div class="cam-area">
       <div id="stage" class="stage">
         <video id="video" playsinline muted autoplay></video>
         <canvas id="overlay"></canvas>
@@ -75,61 +61,43 @@
         <div id="status" class="status" aria-live="polite">Câmera desligada</div>
         <div id="handBadge" class="hand-badge" hidden>Mão detectada</div>
         <div id="edgeHint" class="edge-hint" role="status" hidden>Mão perto da borda</div>
+
+      </div>
       </div>
 
-      <section class="card gesture-settings" aria-label="Ajustes do reconhecimento do gesto">
-        <div class="card-head">
-          <h2>Ajustes do gesto</h2>
-          <span id="camInfo" class="muted small"></span>
-        </div>
-        <div class="gs-grid">
-          <label class="gs-item">
-            <span class="gs-label">Sensibilidade: <strong id="sensValue">5 · média</strong></span>
-            <input id="sensRange" type="range" min="1" max="10" step="1" value="5" aria-describedby="sensHelp" />
-            <span class="gs-ends"><span>baixa</span><span>alta</span></span>
-            <span id="sensHelp" class="small muted">Alta: aceita movimentos menores, menos destacados.</span>
-          </label>
-          <label class="gs-item">
-            <span class="gs-label">Tolerância a falhas: <strong id="tolValue">300 ms</strong></span>
-            <input id="tolRange" type="range" min="0" max="600" step="50" value="300" aria-describedby="tolHelp" />
-            <span class="gs-ends"><span>0</span><span>600 ms</span></span>
-            <span id="tolHelp" class="small muted">Se a mão sair do quadro por até esse tempo, o andamento continua (tempos previstos).</span>
-          </label>
-          <label class="gs-item" id="zoomItem" hidden>
-            <span class="gs-label">Zoom da câmera: <strong id="zoomValue">—</strong></span>
-            <input id="zoomRange" type="range" min="1" max="2" step="0.1" value="1" />
-            <span class="gs-ends"><span>mais aberto</span><span>mais fechado</span></span>
-            <span class="small muted">Menor zoom = campo de visão mais amplo.</span>
+        <!-- Controles do modo demonstração: faixa compacta abaixo da câmera -->
+        <div id="demoBox" class="demo-box" hidden>
+          <div class="demo-row">
+            <button id="btnBeat" class="btn btn-primary btn-beat" type="button" disabled>Marcar tempo (espaço)</button>
+            <button id="btnCue" class="btn" type="button" disabled title="Simula o gesto de preparar a entrada do naipe (tecla C)">Sinal de entrada (C)</button>
+            <button id="btnAuto" class="btn" type="button" disabled>Regência automática (demo)</button>
+            <button id="btnReset" class="btn" type="button">Reiniciar</button>
+          </div>
+          <label class="demo-amp">
+            <span>Dinâmica no modo demonstração (teclas 1–5): <span class="muted">pequeno = p · grande = f</span></span>
+            <input id="demoAmp" type="range" min="0.05" max="0.95" step="0.01" value="0.45" disabled />
           </label>
         </div>
-        <p id="zoomNote" class="small muted gs-note"></p>
-      </section>
-
-      <div id="demoBox" class="demo-box" hidden>
-        <div class="demo-row">
-          <button id="btnBeat" class="btn btn-primary btn-beat" type="button" disabled>Marcar tempo (espaço)</button>
-          <button id="btnCue" class="btn" type="button" disabled title="Simula o gesto de preparar a entrada do naipe (tecla C)">Sinal de entrada (C)</button>
-          <button id="btnAuto" class="btn" type="button" disabled>Regência automática (demo)</button>
-          <button id="btnReset" class="btn" type="button">Reiniciar</button>
-        </div>
-        <label class="demo-amp">
-          <span>Dinâmica no modo demonstração (teclas 1–5): <span class="muted">pequeno = p · grande = f</span></span>
-          <input id="demoAmp" type="range" min="0.05" max="0.95" step="0.01" value="0.45" disabled />
-        </label>
-      </div>
-      <p id="pieceHint" class="hint small muted"></p>
-
-      <section class="card piece-only stage-card">
-        <div class="card-head">
-          <h2 id="stageTitle">Orquestra (vista de cima)</h2>
-          <span class="muted small">brilho = volume</span>
-        </div>
-        <canvas id="stageCanvas" class="orch-canvas" aria-label="Palco animado: os naipes brilham conforme tocam"></canvas>
-      </section>
-
     </section>
 
-    <aside class="panel">
+    <!-- Partitura (modo peça) -->
+    <section id="scoreCard" class="pane pane-score score-card" hidden>
+      <div class="score-head">
+        <h2>Partitura</h2>
+        <label class="score-mode">
+          <span class="sr-only">Exibir</span>
+          <select id="scoreMode" aria-label="Modo de exibição da partitura">
+            <option value="todas">Partitura reduzida completa</option>
+            <option value="foco">Destacar só a voz que entra</option>
+          </select>
+        </label>
+      </div>
+      <div id="scoreHost" class="score-host" data-mode="todas" aria-label="Partitura com cursor de reprodução"></div>
+      <p id="pieceHint" class="hint small muted"></p>
+    </section>
+
+    <!-- Modo livre: o painel de retorno ocupa o lugar da partitura -->
+    <aside class="pane pane-side panel" aria-label="Retorno do gesto">
       <section id="pieceCard" class="card piece-card" data-empty="1">
         <div class="card-head">
           <h2>Peça</h2>
@@ -198,15 +166,23 @@
         </div>
       </section>
 
+      <section class="card piece-only stage-card">
+        <div class="card-head">
+          <h2 id="stageTitle">Orquestra (vista de cima)</h2>
+          <span class="muted small">brilho = volume</span>
+        </div>
+        <canvas id="stageCanvas" class="orch-canvas" aria-label="Palco animado: os naipes brilham conforme tocam"></canvas>
+      </section>
+
       <section class="card info">
         <h2>Como usar</h2>
         <ol>
           <li>Escolha uma <strong>peça</strong> (coral de Bach ou abertura da 5ª de Beethoven) ou fique no modo livre.</li>
-          <li>Toque em <strong>Iniciar câmera</strong>, ou ligue o <strong>Modo demonstração</strong> para testar sem câmera: <kbd>espaço</kbd> = um tempo, <kbd>C</kbd> = sinal de entrada, <kbd>1</kbd>–<kbd>5</kbd> = dinâmica.</li>
+          <li>Toque em <strong>Iniciar câmera</strong>, ou ligue o <strong>Modo demonstração</strong> (em <strong>Ajustes</strong>) para testar sem câmera: <kbd>espaço</kbd> = um tempo, <kbd>C</kbd> = sinal de entrada, <kbd>1</kbd>–<kbd>5</kbd> = dinâmica.</li>
           <li>O <strong>primeiro ictus</strong> (mão que desce e sobe) começa a peça; cada ictus seguinte toca um tempo. O andamento segue o seu.</li>
           <li>Gesto <strong>pequeno = piano</strong>, gesto <strong>grande = forte</strong>. Na <strong>fermata</strong> o som fica sustentado até um novo gesto (corte).</li>
-          <li>Se a mão sai da imagem da câmera frontal, aumente a <strong>Sensibilidade</strong> (aceita gestos menores) e a <strong>Tolerância a falhas</strong>. Se o seu navegador permitir controlar o zoom da câmera, aparece também um controle de <strong>Zoom</strong>.</li>
-          <li>Se você rege com a mão esquerda, ligue <strong>Canhoto</strong>: o tempo passa a ser marcado pela mão esquerda e o padrão de regência e os quadrantes aparecem espelhados.</li>
+          <li>Se a mão sai da imagem da câmera frontal, aumente a <strong>Sensibilidade</strong> (aceita gestos menores) e a <strong>Tolerância a falhas</strong>. Se o seu navegador permitir controlar o zoom da câmera, aparece também um controle de <strong>Zoom</strong>. Esses ajustes ficam em <strong>Ajustes</strong> (⚙).</li>
+          <li>Se você rege com a mão esquerda, ligue <strong>Canhoto</strong> em <strong>Ajustes</strong>: o tempo passa a ser marcado pela mão esquerda e o padrão de regência e os quadrantes aparecem espelhados.</li>
           <li>Antes de cada entrada o naipe pisca (“prepare a entrada”): faça um gesto de preparação para o lado dele (mão para cima ou apontando).</li>
         </ol>
         <p class="small muted">O retorno é uma referência, não uma nota: cada regente tem o seu gesto.</p>
@@ -214,20 +190,68 @@
     </aside>
   </main>
 
-  <section id="scoreCard" class="score-card" hidden>
-    <div class="score-head">
-      <h2>Partitura</h2>
-      <label class="score-mode">
-        <span>Exibir</span>
-        <select id="scoreMode" aria-label="Modo de exibição da partitura">
-          <option value="todas">Partitura reduzida completa</option>
-          <option value="foco">Destacar só a voz que entra</option>
-        </select>
-      </label>
+  <!-- Painel de ajustes (gaveta) -->
+  <div id="settingsBackdrop" class="settings-backdrop" hidden></div>
+  <aside id="settingsPanel" class="settings-panel" role="dialog" aria-modal="false" aria-labelledby="settingsTitle" hidden>
+    <div class="settings-head">
+      <h2 id="settingsTitle">Ajustes</h2>
+      <button id="btnSettingsClose" class="btn btn-icon" type="button" aria-label="Fechar ajustes" title="Fechar (Esc)">✕</button>
     </div>
-    <p class="small muted score-note">O cursor segue o seu andamento. As notas são as mesmas que tocam. Instrumentos transpositores (clarinetes, trompas) aparecem no som real.</p>
-    <div id="scoreHost" class="score-host" data-mode="todas" aria-label="Partitura com cursor de reprodução"></div>
-  </section>
+    <div class="settings-body">
+      <section class="settings-group" aria-label="Câmera e som">
+        <h3>Câmera e som</h3>
+        <button id="btnSwap" class="btn" type="button" disabled title="Alternar entre câmera frontal e traseira" aria-label="Alternar câmera">⇄ Alternar câmera (frontal/traseira)</button>
+        <label class="toggle" title="Liga o som: na peça escolhida toca as vozes e os instrumentos; no modo livre, um tom por naipe">
+          <input id="chkSound" type="checkbox" />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Som</span>
+        </label>
+        <label class="toggle" title="Modo canhoto: marca o tempo com a mão esquerda; o padrão de regência e os quadrantes ficam espelhados">
+          <input id="chkLeft" type="checkbox" />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Canhoto</span>
+        </label>
+        <label class="toggle" title="Teste sem câmera: espaço = um tempo, C = sinal de entrada, 1 a 5 = dinâmica">
+          <input id="chkDemo" type="checkbox" />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Modo demonstração</span>
+        </label>
+      </section>
+
+      <section class="card gesture-settings" aria-label="Ajustes do reconhecimento do gesto">
+        <div class="card-head">
+          <h2>Ajustes do gesto</h2>
+          <span id="camInfo" class="muted small"></span>
+        </div>
+        <div class="gs-grid">
+          <label class="gs-item">
+            <span class="gs-label">Sensibilidade: <strong id="sensValue">5 · média</strong></span>
+            <input id="sensRange" type="range" min="1" max="10" step="1" value="5" aria-describedby="sensHelp" />
+            <span class="gs-ends"><span>baixa</span><span>alta</span></span>
+            <span id="sensHelp" class="small muted">Alta: aceita movimentos menores, menos destacados.</span>
+          </label>
+          <label class="gs-item">
+            <span class="gs-label">Tolerância a falhas: <strong id="tolValue">300 ms</strong></span>
+            <input id="tolRange" type="range" min="0" max="600" step="50" value="300" aria-describedby="tolHelp" />
+            <span class="gs-ends"><span>0</span><span>600 ms</span></span>
+            <span id="tolHelp" class="small muted">Se a mão sair do quadro por até esse tempo, o andamento continua (tempos previstos).</span>
+          </label>
+          <label class="gs-item" id="zoomItem" hidden>
+            <span class="gs-label">Zoom da câmera: <strong id="zoomValue">—</strong></span>
+            <input id="zoomRange" type="range" min="1" max="2" step="0.1" value="1" />
+            <span class="gs-ends"><span>mais aberto</span><span>mais fechado</span></span>
+            <span class="small muted">Menor zoom = campo de visão mais amplo.</span>
+          </label>
+        </div>
+        <p id="zoomNote" class="small muted gs-note"></p>
+      </section>
+
+      <section class="settings-group about" aria-label="Sobre a partitura">
+        <h3>Partitura</h3>
+        <p class="small muted score-note">O cursor segue o seu andamento. As notas são as mesmas que tocam. Instrumentos transpositores (clarinetes, trompas) aparecem no som real.</p>
+      </section>
+    </div>
+  </aside>
 
   <footer class="footer">
     <p>Protótipo educacional · Funciona no navegador, sem enviar imagens para nenhum servidor.</p>
